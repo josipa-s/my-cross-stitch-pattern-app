@@ -1,6 +1,79 @@
-import React, { useState, ChangeEvent, useEffect, useRef, ComponentProps } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Stage, Layer, Image as KonvaImage, Line, Text, Rect } from 'react-konva';
 import Konva from 'konva';
+
+const MAX_GRID_WIDTH = 700;
+const MAX_GRID_HEIGHT = 700;
+const GRID_MARGIN = 32;
+
+type GridLine = [number, number, number, number];
+type GridLabel = {
+    key: string;
+    text: string;
+    x: number;
+    y: number;
+};
+
+function createGridLines(
+    imageWidth: number,
+    imageHeight: number,
+    pixelSize: number,
+): { verticalLines: GridLine[]; horizontalLines: GridLine[] } {
+    const verticalLines: GridLine[] = [];
+    const horizontalLines: GridLine[] = [];
+    const renderedWidth = imageWidth * pixelSize;
+    const renderedHeight = imageHeight * pixelSize;
+
+    for (let column = 0; column <= imageWidth; column += 1) {
+        const x = column * pixelSize;
+        verticalLines.push([x, 0, x, renderedHeight]);
+    }
+
+    for (let row = 0; row <= imageHeight; row += 1) {
+        const y = row * pixelSize;
+        horizontalLines.push([0, y, renderedWidth, y]);
+    }
+
+    return { verticalLines, horizontalLines };
+}
+
+function createGridLabels(
+    verticalLines: GridLine[],
+    horizontalLines: GridLine[],
+    renderedWidth: number,
+    renderedHeight: number,
+): GridLabel[] {
+    return [
+        ...verticalLines.flatMap((line, index) => [
+            {
+                key: `top-v-${index}`,
+                text: String(index + 1),
+                x: line[0] + GRID_MARGIN / 2,
+                y: 2,
+            },
+            {
+                key: `bottom-v-${index}`,
+                text: String(index + 1),
+                x: line[0] + GRID_MARGIN / 2,
+                y: renderedHeight + GRID_MARGIN / 2 + 2,
+            },
+        ]),
+        ...horizontalLines.flatMap((line, index) => [
+            {
+                key: `left-h-${index}`,
+                text: String(index + 1),
+                x: 2,
+                y: line[1] + GRID_MARGIN / 2,
+            },
+            {
+                key: `right-h-${index}`,
+                text: String(index + 1),
+                x: renderedWidth + GRID_MARGIN / 2 + 2,
+                y: line[1] + GRID_MARGIN / 2,
+            },
+        ]),
+    ];
+}
 
 interface PixelCanvasProps {
     imageUrl: string;
@@ -13,10 +86,7 @@ export default function PixelCanvas({ imageUrl, width=50, height=50 }: PixelCanv
     const [image, setImage] = useState<HTMLImageElement | null>(null);
     const [imgWidth, setImgWidth] = useState<number>(width);
     const [imgHeight, setImgHeight] = useState<number>(height);
-    const [pixelSize, setPixelSize] = useState<number>(10);
     const imageRef = useRef<Konva.Image | null>(null);
-    let size = 700;
-    let gridMargin = 32;
 
     useEffect(() => {
         const img = new window.Image();
@@ -34,36 +104,45 @@ export default function PixelCanvas({ imageUrl, width=50, height=50 }: PixelCanv
     }, [imageUrl]);
 
     useEffect(() => {
-        setPixelSize(size / imgWidth);
         if (imageRef.current && imageRef.current.getContext()) {
-                imageRef.current.getContext().imageSmoothingEnabled = false;
-            }
-    }, [size, imgWidth]);
+            imageRef.current.getContext().imageSmoothingEnabled = false;
+        }
+    }, [image]);
 
-    const verticalLines = [];
-    const horizontalLines = [];
-    for (let i = 0; i < size; i += pixelSize) {
-        verticalLines.push([i, 0, i, imgHeight * pixelSize]);
-    }
-    for (let i = 0; i < imgHeight * pixelSize; i += pixelSize) {
-        horizontalLines.push([0, i, imgWidth * pixelSize, i]);
-    }
+    const pixelSize = useMemo(
+        () => Math.min(MAX_GRID_WIDTH / imgWidth, MAX_GRID_HEIGHT / imgHeight),
+        [imgWidth, imgHeight],
+    );
+
+    const { verticalLines, horizontalLines } = useMemo(
+        () => createGridLines(imgWidth, imgHeight, pixelSize),
+        [imgWidth, imgHeight, pixelSize],
+    );
+
+    const renderedWidth = imgWidth * pixelSize;
+    const renderedHeight = imgHeight * pixelSize;
+    const stageWidth = renderedWidth + GRID_MARGIN;
+    const stageHeight = renderedHeight + GRID_MARGIN;
+    const gridLabels = useMemo(
+        () => createGridLabels(verticalLines, horizontalLines, renderedWidth, renderedHeight),
+        [verticalLines, horizontalLines, renderedWidth, renderedHeight],
+    );
 
     return (
-        <Stage width={imgWidth * pixelSize + gridMargin} height={imgHeight * pixelSize + gridMargin}>
+        <Stage width={stageWidth} height={stageHeight}>
             <Layer>
-                <Rect x={0} y={0} width={imgWidth * pixelSize + gridMargin} height={imgHeight * pixelSize + gridMargin} fill='white'/>
+                <Rect x={0} y={0} width={stageWidth} height={stageHeight} fill='white'/>
                 <KonvaImage
-                    x={gridMargin / 2}
-                    y={gridMargin / 2}
+                    x={GRID_MARGIN / 2}
+                    y={GRID_MARGIN / 2}
                     ref={imageRef}
-                    image={image!}
-                    width={imgWidth * pixelSize}
-                    height={imgHeight * pixelSize}
+                    image={image ?? undefined}
+                    width={renderedWidth}
+                    height={renderedHeight}
                     imageSmoothingEnabled={false}
                 />
             </Layer>
-            <Layer x={gridMargin / 2} y={gridMargin / 2}>
+            <Layer x={GRID_MARGIN / 2} y={GRID_MARGIN / 2}>
                 {verticalLines.map((number, index) => 
                     <Line points={number}
                     stroke={'black'}
@@ -80,14 +159,15 @@ export default function PixelCanvas({ imageUrl, width=50, height=50 }: PixelCanv
                 )}
             </Layer>
             <Layer style={{backgroundColor: 'white'}}>
-                    {verticalLines.map((number, index) => 
-                        <Text text={String(index + 1)} x={number[0] + (gridMargin / 2)} y={imgHeight * pixelSize + (gridMargin / 2) + 2} fontSize={10} key={`tv-${index}`}/>)}
-                    {verticalLines.map((number, index) => 
-                        <Text text={String(index + 1)} x={number[0] + (gridMargin / 2)} y={2} fontSize={10} key={`tv-${index}`}/>)}
-                    {horizontalLines.map((number, index) => 
-                        <Text text={String(index + 1)} x={imgWidth * pixelSize + (gridMargin / 2) + 2} y={number[1] + (gridMargin / 2)} fontSize={10} key={`th-${index}`}/>)}
-                    {horizontalLines.map((number, index) => 
-                        <Text text={String(index + 1)} x={2} y={number[1] + (gridMargin / 2)} fontSize={10} key={`th-${index}`}/>)}
+                {gridLabels.map((label) => (
+                    <Text
+                        key={label.key}
+                        text={label.text}
+                        x={label.x}
+                        y={label.y}
+                        fontSize={10}
+                    />
+                ))}
             </Layer>
         </Stage>
             
