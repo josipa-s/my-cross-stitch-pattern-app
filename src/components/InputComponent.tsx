@@ -4,7 +4,12 @@ import { ImportsNotUsedAsValues } from 'typescript';
 interface InputComponentProps {
     imageFile: File | null;
     aspectRatio: number;
-    onSubmit: (width: number, height: number, numberOfColors: number, resultImageUrl?: string) => void;
+    onSubmit: (
+        width: number,
+        height: number,
+        numberOfColors: number,
+        results?: { rgbImageUrl: string; dmcImageUrl: string },
+    ) => void;
 }
 export default function InputComponent({ aspectRatio, onSubmit, imageFile }: InputComponentProps) {
     const [width, setWidth] = useState<number>(100);
@@ -37,9 +42,11 @@ export default function InputComponent({ aspectRatio, onSubmit, imageFile }: Inp
                 body: formData
             });
             if (!response.ok) throw new Error('Greška kod slanja!');
-            const blob = await response.blob();
-            const resultImageUrl = URL.createObjectURL(blob);
-            onSubmit(width, height, numberOfColors, resultImageUrl);
+            const result = await response.json();
+            onSubmit(width, height, numberOfColors, {
+                rgbImageUrl: result.rgb_image,
+                dmcImageUrl: result.dmc_image,
+            });
         } catch (err) {
             console.log(width, height, numberOfColors);
 

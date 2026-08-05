@@ -1,14 +1,23 @@
-from flask import Flask, jsonify, request, send_file
-from flask_cors import CORS
+import base64
 import io
 
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+
 try:
-    from .image_service import ImageProcessingError, pixelate_image
+    from .image_service import ImageProcessingError, generate_pattern_images
 except ImportError:
-    from image_service import ImageProcessingError, pixelate_image
+    from image_service import ImageProcessingError, generate_pattern_images
 
 app = Flask(__name__)
 CORS(app)
+
+
+def image_data_url(image) -> str:
+    image_file = io.BytesIO()
+    image.save(image_file, "PNG")
+    encoded = base64.b64encode(image_file.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
 
 @app.route("/")
 def hello_world():
@@ -25,14 +34,15 @@ def upload_image():
         return jsonify(error="Image file is required."), 400
 
     try:
-        pixelated = pixelate_image(file, width, height, num_colors)
+        rgb_image, dmc_image, dmc_legend = generate_pattern_images(file, width, height, num_colors)
     except ImageProcessingError as error:
         return jsonify(error=str(error)), 400
 
-    img_io = io.BytesIO()
-    pixelated.save(img_io, 'PNG')
-    img_io.seek(0)
-    return send_file(img_io, mimetype='image/png')
+    return jsonify(
+        rgb_image=image_data_url(rgb_image),
+        dmc_image=image_data_url(dmc_image),
+        dmc_legend=dmc_legend,
+    )
     
 
 if __name__ == '__main__':

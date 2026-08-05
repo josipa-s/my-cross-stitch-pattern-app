@@ -3,3 +3,4 @@ flask-cors
 numpy
 Pillow
 scikit-learn
+colormath
