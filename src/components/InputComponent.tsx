@@ -1,5 +1,5 @@
-import React, { useState, ChangeEvent, useEffect, useRef, ComponentProps } from 'react';
-import { ImportsNotUsedAsValues } from 'typescript';
+import React, { useState, useEffect } from 'react';
+import { Pattern } from '../types/pattern';
 
 interface InputComponentProps {
     imageFile: File | null;
@@ -8,7 +8,7 @@ interface InputComponentProps {
         width: number,
         height: number,
         numberOfColors: number,
-        results?: { rgbImageUrl: string; dmcImageUrl: string },
+        result?: Pattern,
     ) => void;
 }
 export default function InputComponent({ aspectRatio, onSubmit, imageFile }: InputComponentProps) {
@@ -43,10 +43,7 @@ export default function InputComponent({ aspectRatio, onSubmit, imageFile }: Inp
             });
             if (!response.ok) throw new Error('Greška kod slanja!');
             const result = await response.json();
-            onSubmit(width, height, numberOfColors, {
-                rgbImageUrl: result.rgb_image,
-                dmcImageUrl: result.dmc_image,
-            });
+            onSubmit(width, height, numberOfColors, result as Pattern);
         } catch (err) {
             console.log(width, height, numberOfColors);
 

@@ -4,6 +4,7 @@ import ImageUploader from './components/ImageUploader';
 import PixelCanvas from './components/PixelCanvas';
 import InputComponent from './components/InputComponent';
 import OriginalImage from './components/OriginalImage';
+import { Pattern } from './types/pattern';
 
 function App() {
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -13,9 +14,8 @@ function App() {
   const [aspectRatio, setAspectRatio] = useState<number>(1);
   const [numberOfColors, setNumberOfColors] = useState<number>(5);
   const [pixelate, setPixelate] = useState<boolean>(false);
-  const [rgbImageUrl, setRgbImageUrl] = useState<string | null>(null);
-  const [dmcImageUrl, setDmcImageUrl] = useState<string | null>(null);
-  const [colourView, setColourView] = useState<'rgb' | 'dmc'>('rgb');
+  const [pattern, setPattern] = useState<Pattern | null>(null);
+  const [colourView, setColourView] = useState<'rgb' | 'dmc' | 'symbols'>('rgb');
 
   console.log(imageUrl);
   console.log(aspectRatio);
@@ -34,7 +34,7 @@ function App() {
         setAspectRatio={setAspectRatio} 
         setWidth={setGridWidth} 
         setHeight={setGridHeight}/>} 
-        {rgbImageUrl && dmcImageUrl && pixelate && <>
+        {pattern && pixelate && <>
           <div role="group" aria-label="Prikaz boja">
             <button type="button" onClick={() => setColourView('rgb')} disabled={colourView === 'rgb'}>
               RGB prikaz
@@ -42,22 +42,22 @@ function App() {
             <button type="button" onClick={() => setColourView('dmc')} disabled={colourView === 'dmc'}>
               DMC prikaz
             </button>
+            <button type="button" onClick={() => setColourView('symbols')} disabled={colourView === 'symbols'}>
+              Simboli
+            </button>
           </div>
           <PixelCanvas
-            imageUrl={colourView === 'rgb' ? rgbImageUrl : dmcImageUrl}
-            width={gridWidth}
-            height={gridHeight}
-            colorCount={numberOfColors} />
+            pattern={pattern}
+            colourView={colourView} />
         </>}
         <InputComponent 
           imageFile={imageFile}
-          onSubmit={(w, h, c, results) => {
+          onSubmit={(w, h, c, result) => {
             setGridWidth(w);
             setGridHeight(h);
             setNumberOfColors(c);
             setPixelate(true);
-            setRgbImageUrl(results?.rgbImageUrl || null);
-            setDmcImageUrl(results?.dmcImageUrl || null);
+            setPattern(result || null);
             setColourView('rgb');
           }} 
           aspectRatio={aspectRatio} 

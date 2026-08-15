@@ -1,7 +1,7 @@
 import json
 import logging
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 import numpy as np
 
@@ -140,13 +140,24 @@ def add_gaussian_noise(image: Image.Image, standard_deviation: float) -> Image.I
     return Image.fromarray(noisy_pixels, mode="RGB")
 
 
-def generate_pattern_images(
+def symbol_for_index(index: int) -> str:
+    """Return a compact, stable pattern symbol (A..Z, AA..AZ, ...)."""
+    symbol = ""
+    number = index
+    while True:
+        symbol = chr(ord("A") + number % 26) + symbol
+        number = number // 26 - 1
+        if number < 0:
+            return symbol
+
+
+def generate_pattern(
     image_file: BinaryIO,
     width: int | None,
     height: int | None,
     num_colors: int | None,
-) -> tuple[Image.Image, Image.Image, list[dict]]:
-    """Create RGB and DMC versions of a resized, palette-reduced image."""
+) -> dict[str, Any]:
+    """Convert an image into a versioned, frontend-ready cross-stitch pattern."""
     if width is None or height is None or width < 1 or height < 1:
         raise ImageProcessingError("Width and height must be positive integers.")
     if num_colors is None or not 1 <= num_colors <= 256:
@@ -156,6 +167,8 @@ def generate_pattern_images(
         image = Image.open(image_file).convert("RGB")
     except (UnidentifiedImageError, OSError) as error:
         raise ImageProcessingError("The uploaded file is not a valid image.") from error
+
+    source_width, source_height = image.size
 
     # Preserve source hues; blurring here creates desaturated mixed colours.
     image_small = image.resize((width, height), resample=Image.Resampling.BOX)
@@ -170,9 +183,6 @@ def generate_pattern_images(
         max_iter=100
     )
     labels = model.fit_predict(lab_pixels)
-    rgb_pixels = lab_array_to_rgb(model.cluster_centers_[labels]).reshape(height, width, 3)
-    rgb_image = Image.fromarray(rgb_pixels, mode="RGB")
-
     ranked_candidates = [rank_dmc_candidates(cluster, DMC_PALETTE) for cluster in model.cluster_centers_]
     dmc_palette_mapping = [candidates[0][0] for candidates in ranked_candidates]
     for cluster, candidates in zip(model.cluster_centers_, ranked_candidates):
@@ -190,20 +200,32 @@ def generate_pattern_images(
                 for dmc, distance in candidates
             ],
         )
-    dmc_pixels = np.asarray(
-        [dmc_palette_mapping[label]["rgb"] for label in labels], dtype=np.uint8
-    ).reshape(height, width, 3)
-    dmc_image = Image.fromarray(dmc_pixels, mode="RGB")
+    cluster_rgb = lab_array_to_rgb(model.cluster_centers_)
+    stitches = np.bincount(labels, minlength=cluster_count)
+    palette = [
+        {
+            "id": index,
+            "symbol": symbol_for_index(index),
+            # Keep the original KMeans result as well as the chosen DMC match.
+            "rgb": cluster_rgb[index].tolist(),
+            "dmc": {
+                key: dmc_palette_mapping[index][key]
+                for key in ("code", "name", "rgb")
+            },
+            "stitches": int(stitches[index]),
+        }
+        for index in range(cluster_count)
+    ]
 
-    # Keep the legend in palette order and expose only fields useful to the client.
-    seen_codes: set[str] = set()
-    legend = []
-    for color in dmc_palette_mapping:
-        if color["code"] not in seen_codes:
-            seen_codes.add(color["code"])
-            legend.append({key: color[key] for key in ("code", "name", "rgb")})
-
-    return rgb_image, dmc_image, legend
+    return {
+        "version": 1,
+        "width": width,
+        "height": height,
+        "source": {"width": source_width, "height": source_height},
+        "settings": {"colors": cluster_count, "palette": "DMC"},
+        "palette": palette,
+        "grid": labels.reshape(height, width).tolist(),
+    }
 
 
 def pixelate_image(
@@ -213,4 +235,7 @@ def pixelate_image(
     num_colors: int | None,
 ) -> Image.Image:
     """Backward-compatible RGB-only image generator."""
-    return generate_pattern_images(image_file, width, height, num_colors)[0]
+    pattern = generate_pattern(image_file, width, height, num_colors)
+    colors = np.asarray([color["rgb"] for color in pattern["palette"]], dtype=np.uint8)
+    pixels = colors[np.asarray(pattern["grid"], dtype=np.intp)]
+    return Image.fromarray(pixels, mode="RGB")
