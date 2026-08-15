@@ -5,6 +5,7 @@ import PixelCanvas from './components/PixelCanvas';
 import InputComponent from './components/InputComponent';
 import OriginalImage from './components/OriginalImage';
 import { Pattern } from './types/pattern';
+import ColorLegend from './components/ColorLegend';
 
 function App() {
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -47,6 +48,9 @@ function App() {
             </button>
           </div>
           <PixelCanvas
+            pattern={pattern}
+            colourView={colourView} />
+            <ColorLegend
             pattern={pattern}
             colourView={colourView} />
         </>}

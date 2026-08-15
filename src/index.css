@@ -33,3 +33,30 @@ canvas {
   height: 100%;
   user-select: none;
 }
+
+.color-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.color-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-legend-swatch {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
+  border: 1px solid #222;
+  font-weight: 600;
+}
+
+.color-legend-label {
+  font-size: 14px;
+}
